@@ -23,9 +23,9 @@ Check class per age range.
 - ⚠️ Las tablas de la memoria tienen las cifras de la ejecución de Iván y las figuras son las de la ejecución de Lucas.
   Difieren en milésimas.
 
-### Decisión pendiente
+### Decisión tomada
 
-- [ ] Elegir qué ejecución es la oficial. Propuesta: la de Lucas, que es la única con DermLIP. Pasar a ella todas las cifras de la U3.
+- [x] Elegir qué ejecución es la oficial. Propuesta: la de Lucas, que es la única con DermLIP. Pasar a ella todas las cifras de la U3.
       La sección del baseline se deja como se entregó, con una nota: los números varían unas centésimas entre ejecuciones
       (CLIP 0.613/0.636 y DINOv2 0.629/0.600 en test), y en la U3 el baseline se reentrena en el notebook (0.625).
 
@@ -38,30 +38,30 @@ Check class per age range.
 
 ### Memoria: imprescindible para el apto
 
-- [ ] **Curva de 1 a 20 melanomas**: la sección está a medias (se corta en «La idea de esta curva es estudiar el renidmiento…»).
-- [ ] **DermLIP**: añadir la sección (qué es, hipótesis, resultados, silueta, interpretación). Avisar de que no consta
+- [x] **Curva de 1 a 20 melanomas**: la sección está a medias (se corta en «La idea de esta curva es estudiar el renidmiento…»).
+- [x] **DermLIP**: añadir la sección (qué es, hipótesis, resultados, silueta, interpretación). Avisar de que no consta
       que Derm1M excluya HAM10000 ni PAD-UFES-20.
-- [ ] **Tabla y figura comparativa** de todas las técnicas frente al baseline (`u3_comparacion.png`).
-- [ ] **Conclusión de la unidad.**
-- [ ] **Hipótesis, resultado e interpretación** en cada técnica:
-  - [ ] CE ponderada: falta la hipótesis.
-  - [ ] Focal: falta la hipótesis y la frase final se corta en «Pero estos resultados».
-  - [ ] Ajuste de logits: ampliar la interpretación (τ = 0 porque la macro-F1 penaliza reequilibrar; en el móvil sí ayudaría).
-  - [ ] Batches balanceados: hacer explícita la hipótesis y ampliar la interpretación.
-  - [ ] **Mixup: la conclusión está mal.** Dice que empeora y es la única técnica con CLIP que mejora la macro-F1
+- [x] **Tabla y figura comparativa** de todas las técnicas frente al baseline (`u3_comparacion.png`).
+- [x] **Conclusión de la unidad.**
+- [x] **Hipótesis, resultado e interpretación** en cada técnica:
+  - [x] CE ponderada: falta la hipótesis.
+  - [x] Focal: falta la hipótesis y la frase final se corta en «Pero estos resultados».
+  - [x] Ajuste de logits: ampliar la interpretación (τ = 0 porque la macro-F1 penaliza reequilibrar; en el móvil sí ayudaría).
+  - [x] Batches balanceados: hacer explícita la hipótesis y ampliar la interpretación.
+  - [x] **Mixup: la conclusión está mal.** Dice que empeora y es la única técnica con CLIP que mejora la macro-F1
         (0.625 → 0.642). Falta explicar el control sin mezclar (0.621).
-  - [ ] t-SNE: añadir la hipótesis y la tabla de silueta (clases, mel vs nv, dominio).
-  - [ ] CLIP zero-shot: añadir el resultado en el móvil (accuracy 0.349 frente a 0.166; con 5 clases, empate con el baseline).
+  - [x] t-SNE: añadir la hipótesis y la tabla de silueta (clases, mel vs nv, dominio).
+  - [x] CLIP zero-shot: añadir el resultado en el móvil (accuracy 0.349 frente a 0.166; con 5 clases, empate con el baseline).
 
 ### Memoria: correcciones menores
 
-- [ ] Focal: *p* es la probabilidad que el modelo da a la clase correcta, no la frecuencia de la clase (líneas 729–731).
-- [ ] Focal: la memoria dice que «deberíamos seleccionar la Focal-loss», pero en validación empata con la CE ponderada.
+- [x] Focal: *p* es la probabilidad que el modelo da a la clase correcta, no la frecuencia de la clase (líneas 729–731).
+- [x] Focal: la memoria dice que «deberíamos seleccionar la Focal-loss», pero en validación empata con la CE ponderada.
       Poner lo mismo que el notebook (con un empate, la opción más simple).
-- [ ] CE ponderada: cambiar «pierde F1 en train» por «en el test del dermatoscopio» (líneas 724–725).
-- [ ] Mixup: el pie de la figura de resultados está copiado de la anterior («Muestra de 6 imágenes»).
-- [ ] Añadir DermLIP a la lista de técnicas del principio de la sección (líneas 654–674).
-- [ ] Actualizar las tablas de la U3 a las cifras de la ejecución oficial.
+- [x] CE ponderada: cambiar «pierde F1 en train» por «en el test del dermatoscopio» (líneas 724–725).
+- [x] Mixup: el pie de la figura de resultados está copiado de la anterior («Muestra de 6 imágenes»).
+- [x] Añadir DermLIP a la lista de técnicas del principio de la sección (líneas 654–674).
+- [x] Actualizar las tablas de la U3 a las cifras de la ejecución oficial.
 
 ### Opcional (si sobra tiempo)
 
@@ -71,5 +71,6 @@ Check class per age range.
 
 ### Cierre
 
-- [ ] Recompilar `memoria.pdf` (el actual es del 26-nov).
-- [ ] Commit y push del notebook, las figuras, la memoria y el PDF.
+- [x] Recompilar `memoria.pdf` (2-dic, 27 páginas, sin avisos de LaTeX).
+- [x] Commit y push del notebook, las figuras y la lista (7d6a5db).
+- [ ] Commit y push de la memoria y el PDF.

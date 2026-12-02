@@ -635,7 +635,7 @@ emplearemos para solucionarlo. La idea es que, con esto, quede claro qué técni
     \end{enumerate}
 
     \item \textbf{Clases que se confunden:} observando la matriz de confusión de la Figura \ref{fig:evaluacion-clases}, es claro que algo está 
-    yendo mal. En train, el 24\% de los melanomas se están prediciendo como nv y, en test, ningún melanoma se predice correctamente. Esto puede 
+    yendo mal. En el test del dermatoscopio, el 24\% de los melanomas se están prediciendo como nv y, en el del móvil, ningún melanoma se predice correctamente. Esto puede 
     ser un problema que no solo se daba a los datos, pues existe un evidente desbalance (hay casi 6 veces más nv que mel), pero a nuestro parecer
     tiene imágenes suficientes. 
 
@@ -643,9 +643,12 @@ emplearemos para solucionarlo. La idea es que, con esto, quede claro qué técni
         \item \textbf{Comprobar representaciones:} como decimos, es probable que el problema no esté únicamente en los datos. De ser un problema 
         de representación, es posible que otros descriptores permitan obtener features más fáciles de separar linealmente. Por tanto, la idea 
         es comparar el modelo elegido con otros y fijarnos en cómo separan las clases. 
-        \item \textbf{CLIP zero-shot:} la idea aquí sería diseñar un prompt para cada clase, de la forma "a dermoscopy image of a <clase>". 
-        Con esto, si CLIP se entrenó con pares texto-imagen del tópico de dermatología, ayuda a focalizar la atención y mejorar la separación 
-        de clases en la extracción de features. 
+        \item \textbf{CLIP zero-shot:} la idea aquí sería diseñar una frase para cada clase, de la forma ``a dermoscopy image of $<$clase$>$'',
+        y asignar cada imagen a la frase más parecida, sin entrenar nada. Si CLIP vio suficientes pares imagen-texto de dermatología,
+        podría clasificar sin ningún ejemplo etiquetado y, al no entrenarse con el dermatoscopio, sin heredar su sesgo hacia nv.
+        \item \textbf{Comparar preentrenamientos (DermLIP):} si el problema es de representación, un extractor preentrenado con
+        datos de dermatología debería separar mejor las clases. Se compara CLIP con DermLIP, un CLIP entrenado con un millón de pares
+        imagen-texto de dermatología, cambiando solo el extractor.
 
     \end{enumerate}
 
@@ -654,31 +657,52 @@ emplearemos para solucionarlo. La idea es que, con esto, quede claro qué técni
 \noindent Con esto, y de forma más intuitiva, se emplearán los siguientes métodos:
 
 \begin{enumerate}
-    \item Clases desbalanceadas. 
+    \item Clases desbalanceadas.
     \begin{enumerate}
-        \item Cross-entropy ponderada (ataca a la función de pérdida). 
-        \item Focal-loss (ataca a la función de pérdida). 
-        \item Ajuste de logits (ataca a la función de pérdida). 
-        \item Batches balanceados (ataca a los datos). 
-        \item Mezcla de imágenes (ataca a los datos). 
+        \item Cross-entropy ponderada (ataca a la función de pérdida, nivel 1).
+        \item Focal-loss (ataca a la función de pérdida, nivel 1).
+        \item Ajuste de logits (ataca a la función de pérdida, nivel 2).
+        \item Batches balanceados (ataca a los datos, nivel 1).
+        \item Mezcla de imágenes (ataca a los datos, nivel 2).
     \end{enumerate}
-    \item Pocos ejemplos en algunas clases. 
+    \item Pocos ejemplos en algunas clases.
     \begin{enumerate}
-        \item Curva de 1 a 20 melanomas. 
+        \item Curva de 1 a 20 melanomas.
     \end{enumerate}
-    \item Confusiones entre clases
+    \item Confusiones entre clases.
     \begin{enumerate}
-        \item Comprobación de representaciones vía t-SNE. 
-        \item CLIP zero-shot. 
+        \item Comprobación de representaciones vía t-SNE.
+        \item CLIP zero-shot (nivel 1).
+        \item Comparar preentrenamientos: DermLIP, un CLIP de dermatología (nivel 1).
     \end{enumerate}
 \end{enumerate}
+
+\noindent En total suman 9 puntos del catálogo, con dos técnicas de nivel 2 y cuatro apartados distintos: compensar con la
+función de pérdida, compensar con los datos, \textit{few-shot} y evaluar una representación.
+
+\subsection{Cómo se evalúa}
+\label{subsec:evaluacion-u3}
+
+\noindent Todas las técnicas se entrenan solo con el train del dermatoscopio, sobre las features congeladas del extractor de
+referencia (CLIP ViT-B/32), con la misma cabeza lineal, el mismo escalado y la misma semilla que el baseline. Se evalúan en los
+tests de los dos dominios con las mismas métricas. La métrica principal es la macro-F1 del test del dermatoscopio, que es donde
+se trabaja esta unidad. Además se dan la balanced accuracy, el F1 por clase y la proporción de melanomas predichos como nevus
+(mel$\to$nv), que es el error clínicamente más grave. En el móvil, las métricas se calculan solo con sus cinco clases. Los
+hiperparámetros ($\gamma$, $\tau$) se eligen con la validación del dermatoscopio, nunca con el test.
+
+\medskip
+
+\noindent \textbf{Nota sobre las cifras:} el baseline se vuelve a entrenar dentro del notebook de esta etapa, para que todas las
+técnicas se comparen con un modelo entrenado exactamente igual. Su macro-F1 en el test del dermatoscopio es 0.625, frente al
+0.613 de la Tabla~\ref{tab:metricas-modelos}. Diferencias de unas centésimas entre ejecuciones (otra máquina, otro orden de los
+lotes) son ruido, y por eso no les damos peso en las conclusiones. Todas las cifras de esta sección salen de la misma ejecución.
 
 \subsection{Cross-entropy ponderada y Focal-loss}
 \label{subsec:cross}
 
-\noindent Ambas formas de atacar el problema podrían ser válidas, y probablemente tengan efectos muy parecidos. 
-La idea es probar ambas y seleccionar la que mejores resutados brinde, porque, a priori, no podemos intuir cual de las 
-dos funcionará mejor. 
+\noindent Ambas formas de atacar el problema podrían ser válidas, y probablemente tengan efectos muy parecidos.
+La idea es probar ambas y seleccionar la que mejores resultados brinde, porque, a priori, no podemos intuir cuál de las
+dos funcionará mejor.
 
 \subsubsection{Cross-entropy ponderada}
 
@@ -686,12 +710,21 @@ dos funcionará mejor.
 
 $$ w_c = \frac{N}{7 \times N_c}, \ c \in \{1, 2, \cdots, 7\}$$
 
-\noindent Y entonces: 
+\noindent Y entonces:
 
-$$CE(p_t) = -\text{log}(p_t) \to CE_{\text{ponderada}} = -w_t \text{log}(p_t)$$
+$$CE(p_t) = -\log(p_t) \to CE_{\text{ponderada}}(p_t) = -w_t \log(p_t)$$
 
-\noindent Con eso, equivocarse en un df es 60 veces más costoso que equivocarse con un nv. Los resultados tras 
-reentrenar el clasificador lineal con esta nueva función de pérdida son (comparados con los resultados de la línea base):
+\noindent Con eso, equivocarse en un df es unas 60 veces más costoso que equivocarse con un nv.
+
+\medskip
+
+\noindent \textbf{Hipótesis:} el baseline está sesgado hacia nv, que es el 67\,\% del train. Al pesar más las clases pequeñas,
+debería subir su recall y la macro-F1 del dermatoscopio, a cambio de algo de accuracy y de precisión en nv. En el móvil, el modelo
+predecirá más a menudo df y vasc, que allí no existen, lo que podría compensar o anular la mejora.
+
+\medskip
+
+\noindent \textbf{Resultado:} tras reentrenar el clasificador lineal con esta función de pérdida:
 
 \begin{table}[H]
     \centering
@@ -703,16 +736,13 @@ reentrenar el clasificador lineal con esta nueva función de pérdida son (compa
         \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-8}
         \textbf{Técnica} & Derm. & Móvil & Derm. & Móvil & Derm. & Móvil & Derm. \\
         \midrule
-        Baseline     & \textbf{0.624} & 0.165 & 0.654 & 0.267 & \textbf{0.775} & 0.168 & 0.242 \\
-        CE ponderada & 0.531 & \textbf{0.226} & \textbf{0.711} & \textbf{0.288} & 0.656 & \textbf{0.200} & \textbf{0.067} \\
+        Baseline     & \textbf{0.625} & 0.162 & 0.655 & 0.266 & \textbf{0.775} & 0.166 & 0.238 \\
+        CE ponderada & 0.530 & \textbf{0.228} & \textbf{0.711} & \textbf{0.289} & 0.656 & \textbf{0.203} & \textbf{0.067} \\
         \bottomrule
     \end{tabular}
     \caption{Baseline frente a cross-entropy ponderada, en test. Derm.: dermatoscopio; mel$\to$nv: proporción de melanomas predichos como nevus.}
     \label{tab:u3-ce-ponderada}
 \end{table}
-
-\noindent Podemos apreciar que mejora sus 3 métricas para el destino (generaliza mejor) a cambio de perder accuracy y Macro-F1. Es 
-relevante ver indicado que confunde unas 4 veces menos mel con nv, algo muy positivo. Podemos apreciar también la siguiente figura:
 
 \begin{figure}[H]
     \centering
@@ -721,25 +751,34 @@ relevante ver indicado que confunde unas 4 veces menos mel con nv, algo muy posi
     \label{fig:ce-ponderada}
 \end{figure}
 
-\noindent En general, pierde F1 en train en todas las clases, pero a cambio generaliza mejor en test en el dominio. Perder accuracy
-en train no suele ser un problema, pues es donde tenemos margen de mejora, siempre y cuando sea para mejorar en test, como es el caso. 
+\noindent \textbf{Interpretación:} la hipótesis se cumple a medias. Sube la balanced accuracy (0.655 $\to$ 0.711) y la proporción
+de melanomas predichos como nevus cae del 24\,\% al 6.7\,\%, unas cuatro veces menos: algo muy positivo desde el punto de vista
+clínico. Pero la macro-F1 del dermatoscopio baja (0.625 $\to$ 0.530): las clases pequeñas ganan recall a costa de muchos falsos
+positivos, y el F1 de todas las clases baja (Figura~\ref{fig:ce-ponderada}). En el móvil, en cambio, mejoran las tres métricas
+(macro-F1 0.162 $\to$ 0.228, sobre todo bcc y mel): allí los nv son solo el 11\,\%, así que quitar el sesgo hacia nv ayuda más
+de lo que estorban las predicciones de df y vasc.
 
 \subsubsection{Focal-loss}
 
-\noindent La Focal-loss pondera la cross-entropy de cada ejemplo por el factor $(1-p)^\gamma$, con 
-$$p=\frac{N_c}{\sum_c N_c}, \ c=\{1, 2, \cdots, 7\}$$ la probabilidad de que el modelo prediga la clase 
-correcta (casos favorables, por clase, entre casos posibles). Ese factor es a su vez ponderado por un factor 
-$\alpha_c=\frac{N}{K\times N_c}$, precisamente el mismo que usamos en la cross-entropy. Queda de la forma: 
+\noindent La Focal-loss multiplica la cross-entropy de cada ejemplo por el factor $(1-p_t)^\gamma$, donde $p_t$ es la probabilidad
+que el modelo asigna a la clase correcta de ese ejemplo (la salida de la softmax). Los ejemplos fáciles ($p_t$ cerca de 1) casi no
+cuentan, y el entrenamiento se centra en los difíciles. Ese factor se pondera a su vez por
+$\alpha_c=\frac{N}{K\times N_c}$, precisamente el mismo peso que usamos en la cross-entropy ponderada, como en el artículo original.
+Queda de la forma:
 
-$$ FL(p_t) = -\alpha_t (1-p_t)^\gamma \text{log}(p_t)$$
+$$ FL(p_t) = -\alpha_t (1-p_t)^\gamma \log(p_t)$$
 
 \noindent De ahí que la cross-entropy ponderada anterior no sea más que un caso particular de la Focal-loss, pues con
 $\gamma=0$:
 
-$$ FL(p_t) = -\alpha_t log(p_t) = - \frac{N}{K\times N_t} \text{log}(p_t) = CE_{\text{ponderada}}(p_t)$$
+$$ FL(p_t) = -\alpha_t \log(p_t) = - \frac{N}{K\times N_t} \log(p_t) = CE_{\text{ponderada}}(p_t)$$
 
-\noindent Aunque la cross-entropy ponderada no sea más que un caso particular de la Focal-loss, no tiene por qué funcionar mejor. 
-Por ejemplo, si elegimos el $\gamma$ según el Macro-F1 que brinde en validación: 
+\noindent \textbf{Hipótesis:} muchos nv son fáciles y dominan la pérdida. La Focal-loss debería centrarse en los casos dudosos,
+como los melanomas que se confunden con nevus, y bajar la proporción mel$\to$nv más que la CE ponderada.
+
+\medskip
+
+\noindent El parámetro $\gamma$ se elige según la macro-F1 en validación, con 5 semillas por configuración:
 
 \begin{table}[H]
     \centering
@@ -749,13 +788,13 @@ Por ejemplo, si elegimos el $\gamma$ según el Macro-F1 que brinde en validació
         \toprule
         \textbf{Técnica} & \textbf{Macro-F1 (val, dermatoscopio)} \\
         \midrule
-        Focal, $\gamma = 0$          & $0.525 \pm 0.008$ \\
+        Focal, $\gamma = 0$          & $0.525 \pm 0.007$ \\
         Focal, $\gamma = 0.5$        & $0.529 \pm 0.009$ \\
-        \textbf{Focal, $\boldsymbol{\gamma = 1}$} & $\mathbf{0.530 \pm 0.009}$ \\
-        Focal, $\gamma = 2$          & $0.529 \pm 0.008$ \\
-        Focal, $\gamma = 3$          & $0.522 \pm 0.009$ \\
+        \textbf{Focal, $\boldsymbol{\gamma = 1}$} & $\mathbf{0.530 \pm 0.008}$ \\
+        Focal, $\gamma = 2$          & $0.528 \pm 0.007$ \\
+        Focal, $\gamma = 3$          & $0.520 \pm 0.008$ \\
         \midrule
-        CE ponderada                 & $0.526 \pm 0.008$ \\
+        CE ponderada                 & $0.525 \pm 0.008$ \\
         \bottomrule
     \end{tabular}
     \caption{Elección de $\gamma$ para la focal loss. Cada configuración se entrena con 5 semillas distintas sobre el
@@ -763,8 +802,32 @@ Por ejemplo, si elegimos el $\gamma$ según el Macro-F1 que brinde en validació
     \label{tab:u3-focal-gamma}
 \end{table}
 
-\noindent El mejor $\gamma$ es 1 en validación. Cabría esperar entonces que esta Focal-loss funcione mejor en test que la 
-cross-entropy: 
+\noindent La curva es casi plana: todas las configuraciones están entre 0.520 y 0.530, con una desviación entre semillas de
+$\pm 0.008$. El mejor valor es $\gamma = 1$, pero empata con la CE ponderada (0.530 frente a 0.525): la diferencia está dentro de
+la variabilidad entre semillas.
+
+\medskip
+
+\noindent \textbf{Resultado:} con $\gamma = 1$, en test:
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lrrrrrrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{\textbf{Macro-F1}} & \multicolumn{2}{c}{\textbf{Bal. acc.}} & \multicolumn{2}{c}{\textbf{Accuracy}} & \textbf{mel$\to$nv} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-8}
+        \textbf{Técnica} & Derm. & Móvil & Derm. & Móvil & Derm. & Móvil & Derm. \\
+        \midrule
+        Baseline     & \textbf{0.625} & 0.162 & 0.655 & 0.266 & \textbf{0.775} & 0.166 & 0.238 \\
+        CE ponderada & 0.530 & \textbf{0.228} & \textbf{0.711} & \textbf{0.289} & 0.656 & \textbf{0.203} & \textbf{0.067} \\
+        Focal loss   & 0.535 & 0.211 & 0.702 & 0.281 & 0.661 & 0.187 & 0.076 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Baseline, cross-entropy ponderada y focal loss ($\gamma = 1$), en test. Derm.: dermatoscopio; mel$\to$nv: proporción de melanomas predichos como nevus.}
+    \label{tab:u3-focal}
+\end{table}
 
 \begin{figure}[H]
     \centering
@@ -773,71 +836,49 @@ cross-entropy:
     \label{fig:fl}
 \end{figure}
 
-\noindent Podemos comprobar que no es así, pues la $CE_{\text{ponderada}}$ parece ser superior a la Focal-loss para prácticamente todas las
-clases en test, tanto en destino como origen. Sin embargo, de acuerdo con la metodología estándar de buenas prácticas, deberíamos 
-seleccionar el mejor resultado en validación, es decir, la Focal-loss. Además, el resultado no es tan diferente, sigue siendo
-mejor que el baseline. 
+\noindent \textbf{Interpretación:} la hipótesis no se cumple. mel$\to$nv no baja más que con la CE ponderada (7.6\,\% frente a
+6.7\,\%), y el F1 por clase es prácticamente el mismo: solo vasc mejora algo (0.62 $\to$ 0.67). Lo que corrige el desbalanceo es
+el peso $\alpha$, que las dos comparten: con los nv pesando ya unas 60 veces menos, el factor $(1-p_t)^\gamma$ tiene poco que
+quitar. Además, con una cabeza lineal sobre features congeladas, centrarse en los casos difíciles no separa mel de nv si sus
+features se solapan, como se ve en la sección~\ref{subsec:representaciones}. Como en validación empatan, nos quedamos con la
+opción más simple, la CE ponderada, que tiene un hiperparámetro menos.
 
 \medskip
 
-\noindent \textbf{Nota:} sigue siendo muy complicado que el modelo prediga correctamente la clase akiec en destino. Pasa a ser preocpuante, 
-pues parece que no es culpa de los modelos. Nosotros lo achacamos al cambio de dominio. 
-
-\begin{table}[H]
-    \centering
-    \small
-    \renewcommand{\arraystretch}{1.2}
-    \begin{tabular}{@{}lrrrrrrr@{}}
-        \toprule
-        & \multicolumn{2}{c}{\textbf{Macro-F1}} & \multicolumn{2}{c}{\textbf{Bal. acc.}} & \multicolumn{2}{c}{\textbf{Accuracy}} & \textbf{mel$\to$nv} \\
-        \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-8}
-        \textbf{Técnica} & Derm. & Móvil & Derm. & Móvil & Derm. & Móvil & Derm. \\
-        \midrule
-        Baseline     & \textbf{0.624} & 0.165 & 0.654 & 0.267 & \textbf{0.775} & 0.168 & 0.242 \\
-        CE ponderada & 0.531 & \textbf{0.226} & \textbf{0.711} & \textbf{0.288} & 0.656 & \textbf{0.200} & \textbf{0.067} \\
-        Focal loss   & 0.535 & 0.210 & 0.702 & 0.280 & 0.660 & 0.185 & 0.076 \\
-        \bottomrule
-    \end{tabular}
-    \caption{Baseline, cross-entropy ponderada y focal loss ($\gamma = 1$), en test. Derm.: dermatoscopio; mel$\to$nv: proporción de melanomas predichos como nevus.}
-    \label{tab:u3-focal}
-\end{table}
-
-\noindent Comprobamos que, de hecho, la Focal-loss no mejora, en test, ninguna métrica a la $CE_{\text{ponderada}}$. Pero estos resultados
+\noindent \textbf{Nota:} con ninguna de las dos el modelo consigue acertar akiec en el móvil (F1 prácticamente 0). Como tampoco lo
+consigue el baseline, lo atribuimos al cambio de dominio más que a la función de pérdida.
 
 \subsection{Ajuste de logits}
 \label{subsec:logits}
 
-\noindent Sea la puntuación del modelo antes de la capa Softmax del clasificador lineal $\textbf{z} \in \mathbb{R}^{|c|}$. 
-La idea del ajuste de logits es restar al logit asociado a cada clase $c$, $\textbf{z}_c$, el logaritmo de la frecuencia de cada clase
-$$\text{log}(\tau_c), \tau_c = \frac{N_c}{N}$$ ponderado por un factor de intensidad $\tau \in \mathbb{R}$:
-$$\hat{\textbf{z}}_c=\textbf{z}_c - \tau \text{log}(\tau_c)$$
+\noindent Sea $\mathbf{z} \in \mathbb{R}^{7}$ el vector de logits del clasificador lineal, es decir, su salida antes de la
+softmax. El ajuste de logits (Menon et al., 2021) resta al logit de cada clase $c$ el logaritmo de su frecuencia en el train,
+$\pi_c = N_c / N$, multiplicado por una intensidad $\tau \geq 0$:
+$$\hat{z}_c = z_c - \tau \log(\pi_c)$$
 
-\noindent El resultado de esto: penalizar a las clases más probables.
+\noindent Como $\log(\pi_c) < 0$, se suma más a las clases raras que a las frecuentes: se penaliza a las clases más probables.
+No hay que reentrenar: se aplica sobre la cabeza del baseline ya entrenada, y $\tau = 0$ es el propio baseline.
 
 \medskip
 
-\noindent \textbf{Hipótesis:} el sesgo hacia nv viene de su frecuencia, no de 
-que las features lo separen mejor. Si es así, este ajuste debería dar un resultado parecido a la CE ponderada sin reentrenar. 
-Como solo cambia la frontera de decisión, si no mejora, el problema está en la representación y no en el desbalanceo per sé.
-Para comprobarlo, deberíamos:
+\noindent \textbf{Hipótesis:} el sesgo hacia nv viene de su frecuencia, no de que las features lo separen mejor. Si es así, este
+ajuste debería dar un resultado parecido a la CE ponderada sin reentrenar. Como solo cambia la frontera de decisión, si no mejora,
+el problema está en la representación y no en el desbalanceo per se. Para comprobarlo:
 
 \begin{enumerate}
-    \item Seleccionar un $\tau$ óptimo según validación. 
-    \item Realizar el ajuste de logits para tal $\tau$. 
+    \item Se selecciona el $\tau$ óptimo según la validación del dermatoscopio.
+    \item Se realiza el ajuste de logits con ese $\tau$.
 \end{enumerate}
-
-\noindent Tal y como se muestra en la siguiente figura. 
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.7\linewidth]{images/u3_ajuste_logits_tau.png}
-    \caption{Elección del parámetro $\tau$ de acuerdo con el Macro-F1 en validación.}
+    \caption{Elección del parámetro $\tau$ de acuerdo con la macro-F1 en validación. El móvil se muestra solo como información: no se usa para elegir.}
     \label{fig:tau}
 \end{figure}
 
-\noindent Usando esta heurística para seleccionar el parámetro $\tau$, podemos observar que aumentarlo la 
-macro-F1 solo lo empeora. Por tanto, no parece ser muy útil y, de hecho, brinda exactamente los mismos resultados que 
-la línea base:
+\noindent \textbf{Resultado:} la macro-F1 en la validación del dermatoscopio baja en cuanto $\tau > 0$
+(Figura~\ref{fig:tau}), así que se elige $\tau = 0$ y el resultado es exactamente el del baseline:
 
 \begin{figure}[H]
     \centering
@@ -846,16 +887,30 @@ la línea base:
     \label{fig:logits}
 \end{figure}
 
-\noindent Siendo todavía la cross-entropy ponderada el mejor de los resultados hasta ahora. 
+\noindent \textbf{Interpretación:} que no mejore no significa que el problema sea solo de representación. Es lo mismo que pasó con
+la CE ponderada: cualquier reequilibrio cambia precisión de nv por recall de las clases pequeñas, y la macro-F1 sale perdiendo.
+Con este criterio de selección, $\tau = 0$ era previsible. En cambio, en la validación del móvil, que no se usa para elegir, la
+macro-F1 sube de 0.19 a 0.21--0.22 con $\tau$ entre 0.25 y 0.75: allí nv es mucho menos frecuente, y corregir la frecuencia del
+train es justo lo que pide el cambio de proporciones entre dominios. Lo retomaremos en la unidad 4.
 
 \subsection{Batches balanceados}
 \label{subsec:balanceados}
 
-\noindent La idea de esta técnica es la más simple de todas: formar batches cuasi-aleatorios donde la distribución de las clases 
-sea uniforme. De esta forma, en cada época, el modelo ve el mismo número de imágenes de cada clase. El efecto es intuitivamente 
-el mismo que el de usar una cross-entropy ponderada, puesto que al ver imágenes de clases infrarepresentadas más veces aporta 
-lo mismo a la función de pérdida que verlas solo una vez, pero con mayor peso. Lo que sí que cambia es el riesgo de memorización
-de las mismas: al verlas demasiadas veces, es probable que termine memorizándolas. Los resultados obtenidos son los siguientes:
+\noindent La idea de esta técnica es la más simple de todas: formar batches cuasi-aleatorios donde la distribución de las clases
+sea uniforme (256 / 7 $\approx$ 36 ejemplos de cada clase por batch), repitiendo los de las clases pequeñas. De esta forma, en
+cada época, el modelo ve el mismo número de imágenes de cada clase. La pérdida no cambia: lo que cambia es qué ve el modelo en cada
+paso.
+
+\medskip
+
+\noindent \textbf{Hipótesis:} el efecto debería ser intuitivamente el mismo que el de la cross-entropy ponderada, puesto que ver
+imágenes de clases infrarrepresentadas más veces aporta a la función de pérdida lo mismo que verlas una sola vez con mayor peso.
+Lo que sí cambia es el riesgo de memorización: al ver demasiadas veces las mismas 80 imágenes de df, es probable que termine
+memorizándolas, así que puede mejorar menos que la CE ponderada en las clases más pequeñas.
+
+\medskip
+
+\noindent \textbf{Resultado:}
 
 \begin{table}[H]
     \centering
@@ -867,18 +922,14 @@ de las mismas: al verlas demasiadas veces, es probable que termine memorizándol
         \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-8}
         \textbf{Técnica} & Derm. & Móvil & Derm. & Móvil & Derm. & Móvil & Derm. \\
         \midrule
-        Baseline            & \textbf{0.624} & 0.165 & 0.654 & 0.267 & \textbf{0.775} & 0.168 & 0.242 \\
-        CE ponderada        & 0.531 & \textbf{0.226} & \textbf{0.711} & \textbf{0.288} & 0.656 & \textbf{0.200} & 0.067 \\
-        Batches balanceados & 0.497 & 0.172 & 0.674 & 0.246 & 0.636 & 0.168 & \textbf{0.054} \\
+        Baseline            & \textbf{0.625} & 0.162 & 0.655 & 0.266 & \textbf{0.775} & 0.166 & 0.238 \\
+        CE ponderada        & 0.530 & \textbf{0.228} & \textbf{0.711} & \textbf{0.289} & 0.656 & \textbf{0.203} & 0.067 \\
+        Batches balanceados & 0.498 & 0.172 & 0.674 & 0.246 & 0.636 & 0.168 & \textbf{0.049} \\
         \bottomrule
     \end{tabular}
     \caption{Baseline, cross-entropy ponderada y batches balanceados, en test. Derm.: dermatoscopio; mel$\to$nv: proporción de melanomas predichos como nevus.}
     \label{tab:u3-batches}
 \end{table}
-
-\noindent Podemos observar algo interesante: es la primera técnica que supera a la cross-entropy ponderada en cuanto a la
-proporción de mel predicha como nv. En cuanto al resto de métricas, sigue rindiendo mucho mejor la cross-entropy balanceada. En 
-términos de macro-F1 por clase:
 
 \begin{figure}[H]
     \centering
@@ -887,26 +938,34 @@ términos de macro-F1 por clase:
     \label{fig:balanceados}
 \end{figure}
 
+\noindent \textbf{Interpretación:} la hipótesis se cumple. El efecto va en la misma dirección que la CE ponderada, pero es algo
+peor en casi todas las clases (macro-F1 0.498 frente a 0.530), sobre todo en las más pequeñas, que son las que más se repiten: df
+(0.22 frente a 0.26) y vasc (0.54 frente a 0.62). Es la técnica que más baja mel$\to$nv (4.9\,\%), pero en el móvil no acierta
+ningún melanoma. Repetir los mismos ejemplos no aporta información nueva, mientras que la CE ponderada consigue el mismo
+reequilibrio sin repetirlos.
+
 \subsection{Mezcla de imágenes}
 \label{subsec:mezcla}
 
-\noindent La técnica empleada para la mezcla es el mixup de imágenes. Un poco más arriba se datalla intuitivamente, pero resumidamente 
-es lo siguiente. Sean el conjunto de imágenes en train en origen 
-$$\mathcal{D_{\text{train}}^{\text{(origen)}}}=\{\textbf{x}_i\}_{i=1}^N, \text{ con } \textbf{x}_i \in \mathbb{R}^{H\times W}$$ 
-y el conjunto de etiquetas asociadas 
-$$\textbf{y} = \{y_i\}_{i=1}^N, \text{ con } y_i \in C = \{1, 2, \cdots, 7\}$$ 
-Tengamos además un parámetro $$\lambda \sim \beta(0.4, 0.4)$$
+\noindent La técnica empleada para la mezcla es el mixup de imágenes. Un poco más arriba se detalla intuitivamente, pero
+resumidamente es lo siguiente. Sean el conjunto de imágenes en train en origen
+$$\mathcal{D}_{\text{train}}^{\text{(origen)}}=\{\textbf{x}_i\}_{i=1}^N, \text{ con } \textbf{x}_i \in \mathbb{R}^{3\times H\times W}$$
+y el conjunto de etiquetas asociadas
+$$\textbf{y} = \{y_i\}_{i=1}^N, \text{ con } y_i \in C = \{1, 2, \cdots, 7\}$$
+Tengamos además un parámetro $$\lambda \sim \text{Beta}(0.4, 0.4)$$
 Desde $i=1$ hasta $i=N$:
 \begin{enumerate}
-    \item Selección de la clase $c$ de $\textbf{x}_1$. Esta selección es clase-uniforme, es decir, todas las clases 
-    tienen la misma probabilidad de ser muestreadas. 
+    \item Selección de la clase $c$ de $\textbf{x}_1$. Esta selección es clase-uniforme, es decir, todas las clases
+    tienen la misma probabilidad de ser muestreadas.
     \item Muestreo de $\textbf{x}_1$ tal que $(\textbf{x}_1 \in \mathcal{D}) \land (y_1 = c).$
-    \item Muestreo de $\textbf{x}_2$ tal que $\textbf{x}_2 \in \mathcal{D}$. 
+    \item Muestreo de $\textbf{x}_2$ tal que $\textbf{x}_2 \in \mathcal{D}$.
 \end{enumerate}
 
-\noindent Con $\textbf{x}_1$ y $\textbf{x}_2$, mezclarlas tal que $$\textbf{x}_i = \lambda \textbf{x}_1 + (1-\lambda)\textbf{x}_2$$
+\noindent Con $\textbf{x}_1$ y $\textbf{x}_2$, se mezclan las imágenes y sus etiquetas (en codificación one-hot) en la misma
+proporción:
+$$\textbf{x}'_i = \lambda \textbf{x}_1 + (1-\lambda)\textbf{x}_2, \qquad \textbf{y}'_i = \lambda \textbf{y}_1 + (1-\lambda)\textbf{y}_2$$
 
-Obteniendo imágenes del tipo
+\noindent Obteniendo imágenes del tipo:
 
 \begin{figure}[H]
     \centering
@@ -915,28 +974,81 @@ Obteniendo imágenes del tipo
     \label{fig:mezcla-ejemplos}
 \end{figure}
 
-\noindent El resultado es $$\mathcal{D}_{\text{mezcla}} = \{\textbf{x}'_i\}_{i=1}^N$$ Mediante el cual se entrena un clasificador lineal 
-para obtener:
+\noindent El resultado es $\mathcal{D}_{\text{mezcla}} = \{(\textbf{x}'_i, \textbf{y}'_i)\}_{i=1}^N$, con $N = 7\,007$, tantas
+mezclas como imágenes de train. Como el extractor está congelado, las mezclas se generan una sola vez, se extraen sus features con
+CLIP y la cabeza lineal se entrena con las features originales más las de las mezclas, con etiquetas suaves.
+
+\medskip
+
+\noindent \textbf{Control:} como la primera imagen de cada pareja se elige de forma equilibrada por clase, la mezcla también
+reequilibra las clases. Para separar el efecto de \textit{mezclar} del de \textit{equilibrar}, se entrena también un control con
+las mismas primeras imágenes sin mezclar (sus features originales, con su etiqueta). La diferencia entre los dos es lo que aporta
+la mezcla.
+
+\medskip
+
+\noindent \textbf{Hipótesis:} las mezclas crean ejemplos intermedios entre clases y suavizan la frontera de decisión. Como el
+extractor no es lineal, las features de una imagen mezclada no son la mezcla de las features, así que aportan información nueva.
+Debería mejorar, más que el control, las clases que se confunden entre sí (mel y nv, akiec y bkl).
+
+\medskip
+
+\noindent \textbf{Resultado:}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lrrrrrrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{\textbf{Macro-F1}} & \multicolumn{2}{c}{\textbf{Bal. acc.}} & \multicolumn{2}{c}{\textbf{Accuracy}} & \textbf{mel$\to$nv} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-8}
+        \textbf{Técnica} & Derm. & Móvil & Derm. & Móvil & Derm. & Móvil & Derm. \\
+        \midrule
+        Baseline              & 0.625 & 0.162 & 0.655 & 0.266 & 0.775 & 0.166 & 0.238 \\
+        Control (sin mezclar) & 0.621 & \textbf{0.172} & \textbf{0.689} & \textbf{0.275} & 0.772 & \textbf{0.176} & \textbf{0.202} \\
+        Mezcla de imágenes    & \textbf{0.642} & 0.140 & 0.660 & 0.255 & \textbf{0.797} & 0.159 & 0.260 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Baseline, control sin mezclar y mezcla de imágenes, en test. Derm.: dermatoscopio; mel$\to$nv: proporción de melanomas predichos como nevus.}
+    \label{tab:u3-mezcla}
+\end{table}
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\linewidth]{images/u3_mezcla.png}
-    \caption{Muestra de 6 imágenes de $\mathcal{D}_{\text{mezcla}}$.}
+    \caption{F1 por clase en el baseline, el control sin mezclar y la mezcla de imágenes, en origen y destino.}
     \label{fig:mezcla}
 \end{figure}
 
-\noindent Pensabamos firmemente que esta técnica iba a ayudar a resolver el problema del desbalance, pero parece que su efecto es el contrario, 
-ofreciendo rendimiento peor que el del baseline. 
+\noindent \textbf{Interpretación:} la hipótesis se cumple a medias. Es la única técnica sobre CLIP que mejora la macro-F1 del
+dermatoscopio (0.625 $\to$ 0.642), y el control no (0.621): la mejora viene de mezclar, no de equilibrar las clases. Suben sobre
+todo bcc (0.60 $\to$ 0.67), df (0.43 $\to$ 0.51) y bkl, y baja vasc (0.78 $\to$ 0.70). Pero no mejora la confusión entre mel y
+nv, que era lo que esperábamos: mel$\to$nv sube al 26\,\%. En el móvil es la peor técnica (0.140), porque predice todavía más nv.
+Hay que tomarlo con cautela: es una sola semilla, y +0.017 es del orden de dos desviaciones entre semillas ($\pm 0.008$ en la
+focal).
 
 \subsection{Comprobación de representaciones vía t-SNE}
 \label{subsec:representaciones}
 
-\noindent La representación t-SNE es un método estadístico capaz de representar datos  $\mathcal{D} \in \mathbb{R}^D, D \geq 4$, generalmente de 
-dimensión alta ($D>>d$), en $\mathbb{R}^2$ $$\text{t-SNE}: \mathbb{R}^D \to \mathbb{R}^2$$ guardando relaciones de cercanía entre vecinos. Esto es, si dos
-imágenes, ya pasadas por una red, tienen descriptores con cierta cercanía en el espacio de features, la proyección t-SNE es tal que también la tengan 
-en $\mathbb{R}^2$. Con una tal representación, podemos comprobar en qué medida la extracción de características es tal que convierte el problema 
-en uno linealmente separable, posteriormente atacado por un clasificador lineal, en nuestro caso, un perceptrón. Obteniendo una representación por red, 
-obtenemos:
+\noindent La representación t-SNE es un método estadístico capaz de representar datos $\mathcal{D} \subset \mathbb{R}^D$,
+generalmente de dimensión alta ($D \gg 2$), en $\mathbb{R}^2$ $$\text{t-SNE}: \mathbb{R}^D \to \mathbb{R}^2$$ guardando
+relaciones de cercanía entre vecinos. Esto es, si dos imágenes, ya pasadas por una red, tienen descriptores con cierta cercanía en
+el espacio de features, la proyección t-SNE es tal que también la tengan en $\mathbb{R}^2$. Con una tal representación, podemos
+comprobar en qué medida la extracción de características convierte el problema en uno separable, posteriormente atacado por un
+clasificador lineal. Como el t-SNE es solo una visualización, lo acompañamos de una medida numérica, el coeficiente de silueta
+(de $-1$ a $1$; cuanto más alto, mejor separados están los grupos), calculado sobre las features originales con la distancia
+coseno: por clase en el test del dermatoscopio, solo entre mel y nv, y por dominio.
+
+\medskip
+
+\noindent \textbf{Hipótesis:} el extractor con mejor linear probe debería ser el que mejor separa las clases. Si mel y nv se
+solapan en todos los extractores, la confusión mel$\to$nv es un problema de representación y las técnicas de desbalanceo no la
+resolverán del todo.
+
+\medskip
+
+\noindent \textbf{Resultado:} obteniendo una representación por red:
 
 \begin{figure}[H]
     \centering
@@ -964,46 +1076,73 @@ obtenemos:
     \label{fig:tsne}
 \end{figure}
 
-\noindent Algunos comentarios acerca de las representaciones:
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        \textbf{Extractor} & \textbf{Silueta clases (derm.)} & \textbf{Silueta mel vs nv (derm.)} & \textbf{Silueta por dominio} \\
+        \midrule
+        CLIP ViT-B/32   & $-0.015$ & 0.033 & 0.374 \\
+        DINOv2 ViT-S/14 & 0.017 & 0.098 & 0.246 \\
+        ResNet-50       & $-0.037$ & 0.058 & 0.161 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Coeficiente de silueta (distancia coseno) de las features de cada extractor, sobre los tests.}
+    \label{tab:u3-silueta}
+\end{table}
+
+\noindent \textbf{Interpretación:}
 
 \begin{enumerate}
-    \item Separación por dominio: si el problema de clasificación fuera separar ambos dominios, tanto CLIP como DinoV2 tendrían un accuracy perfecto. 
-    Esto se debe, claramente, a que en el espacio representado, ambos dominios forman 2 clústeres muy evidentes y con una lejanía notable. 
-    No es el caso de las ResNet, cuya separación por dominios todavía no es buena. 
-    \item Separación por clase: las clases están profundamente mezcladas, en todas las representaciones, incluída la de CLIP, nuestro modelo de referencia. 
-    Esto explica por qué el hecho de hacer arreglos en la función de pérdida consigue cierta mejoría, pero definitivamente queda lejos de solucionar el 
-    problema. Ya no es que el problema sea linealmente no-separable, sino que los puntos no se agrupan por clase, parecen estar aleatoriamente distribuidos. 
-    Esto es algo muy complejo de tratar, pero es probable que con fine-tuning estas representaciones puedan mejorar en alguna medida. Por ahora se ha seguido
-    la metodología off-the-shelf. 
+    \item Separación por clase: las clases están profundamente mezcladas en todas las representaciones, incluida la de CLIP,
+    nuestro modelo de referencia. La silueta por clase está en torno a 0 en los tres extractores, y la de mel frente a nv no pasa
+    de 0.10. No es ya que el problema no sea linealmente separable, sino que los puntos no se agrupan por clase. La confusión
+    mel$\to$nv es, por tanto, en buena parte un problema de representación, lo que explica que los arreglos en la función de
+    pérdida y en los datos solo cambien unos errores por otros. Lo comprobamos en la sección~\ref{subsec:dermlip}, cambiando el
+    extractor por uno preentrenado con datos de dermatología.
+    \item Silueta y linear probe: la otra parte de la hipótesis no se puede confirmar. La silueta mide si las clases forman grupos
+    compactos, y a un clasificador lineal le basta con poder cortarlas con un hiperplano. Además, el orden entre CLIP y DINOv2 en
+    el linear probe cambia entre ejecuciones (0.613 y 0.629 en la Tabla~\ref{tab:metricas-modelos}; 0.636 y 0.600 en otra
+    ejecución), así que diferencias de unas centésimas están dentro del ruido. Lo que sí es estable es que ResNet es el peor en
+    las dos medidas.
+    \item Separación por dominio: si el problema de clasificación fuera separar ambos dominios, tanto CLIP como DINOv2 tendrían
+    un accuracy perfecto: en el espacio representado, ambos dominios forman dos clústeres muy evidentes y con una lejanía notable.
+    CLIP es el que más los separa (silueta 0.37), y es también el que más cae al pasar al móvil (macro-F1 0.169, frente a 0.237 de
+    DINOv2 y 0.232 de ResNet en la Tabla~\ref{tab:metricas-modelos}). ResNet es el que menos los separa (0.16). Es una mala señal
+    para la unidad 4 si se sigue con CLIP.
 \end{enumerate}
 
 \subsection{CLIP zero-shot}
 \label{subsec:zero-shot}
 
-\noindent El modelo CLIP está entrenado con imágenes y textos, y diseñado de tal forma que los lleva al mismo espacio vectorial. De esta forma, el producto escalar 
-entre una imagen y un texto representa, de alguna forma, el grado de similitud entre una y otra. Por lo tanto, acompañar a las imágenes con texto puede resultar 
-beneficioso a la hora de llevar los vectores de features a un espacio donde el problema se separe mejor y por tanto los separadores lineales funcionen mejor. En 
-nuestro caso, hemos escogido diversas frases, acompañadas siempre de las clases de las imágenes en entrenamiento: 
+\noindent El modelo CLIP está entrenado con imágenes y textos, y diseñado de tal forma que los lleva al mismo espacio vectorial. De
+esta forma, la similitud coseno entre una imagen y un texto representa, de alguna forma, el grado de parecido entre una y otra.
+Esto permite clasificar sin ningún ejemplo etiquetado: se escribe una frase por clase, se codifica con el codificador de texto de
+CLIP y cada imagen se asigna a la clase cuya frase es más parecida. No se entrena nada. En nuestro caso, hemos escogido diversas
+frases, acompañadas siempre del nombre en inglés de cada clase, y para cada clase se promedian sus codificaciones:
 
 \begin{enumerate}
-    \item "a dermoscopy image of <<clase>>"
-    \item "a dermatoscopic photo of <<clase>>"
-    \item "a close-up photo of <<clase>> on the skin"
-    \item "a clinical photo of a skin lesion: <<clase>>"
-    \item "a photo of <<clase>>, a type of skin lesion"
+    \item ``a dermoscopy image of $<$clase$>$''
+    \item ``a dermatoscopic photo of $<$clase$>$''
+    \item ``a close-up photo of $<$clase$>$ on the skin''
+    \item ``a clinical photo of a skin lesion: $<$clase$>$''
+    \item ``a photo of $<$clase$>$, a type of skin lesion''
 \end{enumerate}
 
-\noindent Algunos comentarios acerca del resultado esperado:
+\noindent \textbf{Hipótesis:} algunos comentarios acerca del resultado esperado:
 
 \begin{enumerate}
-    \item CLIP no necesariamente ha sido entrenado con imágenes tomadas de dermatoscopio. De hecho, lo más probable es que haya visto pocas imágenes de este tipo. 
-    Por lo tanto, cabe esperar que no mejore demasiado en el dominio de origen, el de dermatoscopio. Es bastante más probable que mejore en el dominio de destino, 
-    pues son imágenes tomadas con el móvil. 
-    \item Habrá clases de lesiones de piel más comúnes en el internet que en el dataset. El desbalance en este caso será mucho más notable, pues así esperamos que 
-    lo sea en el conjunto con el que se entrenó CLIP. 
+    \item CLIP no necesariamente ha sido entrenado con imágenes tomadas de dermatoscopio. De hecho, lo más probable es que haya
+    visto pocas imágenes de este tipo. Por lo tanto, cabe esperar que funcione mal en el dominio de origen, el del dermatoscopio.
+    Es bastante más probable que funcione mejor en el dominio de destino, pues son fotos tomadas con el móvil, más parecidas a las
+    de internet, y porque al no entrenarse con el dermatoscopio no hereda su sesgo hacia nv.
+    \item Habrá clases de lesiones de piel más comunes en internet que en el dataset. El desbalance en este caso será mucho más
+    notable, pues así esperamos que lo sea en el conjunto con el que se entrenó CLIP.
 \end{enumerate}
 
-\noindent Los resultados fueron los siguientes:
+\noindent \textbf{Resultado:}
 
 \begin{figure}[H]
     \centering
@@ -1012,13 +1151,215 @@ nuestro caso, hemos escogido diversas frases, acompañadas siempre de las clases
     \label{fig:clip-zero}
 \end{figure}
 
-\noindent Los resultados obtenidos son prácticamente los que esperábamos. El rendimiento cae notablemente en origen, pero 
-las clases de lesiones mejor predichas son cánceres, tipos de lesión de piel que abundan en internet, tienen mucha mayor 
-frecuencia que en nuestros conjuntos de datos. 
+\noindent \textbf{Interpretación:} la hipótesis se cumple. En el dermatoscopio es muy malo (macro-F1 0.114 y balanced accuracy
+0.200, con df y vasc prácticamente en 0), y en el móvil supera al baseline: macro-F1 0.178 frente a 0.162 y, sobre todo,
+accuracy 0.349 frente a 0.166. Pero no es que CLIP sepa dermatología: en el móvil predice casi todo bcc (F1 0.68), que es el
+37\,\% de ese test, y ningún nv. Si en el móvil se le obliga a elegir solo entre sus cinco clases, empata exactamente con el
+baseline (macro-F1 0.186 los dos). Su ventaja es no haber aprendido las proporciones del dermatoscopio, donde nv es el 67\,\%.
+Como esperábamos, las clases que mejor reconoce son cánceres (bcc y mel), lesiones que abundan en internet y que tienen mucha
+mayor frecuencia allí que en nuestro conjunto de origen.
 
 \subsection{Curva de 1 a 20 melanomas}
 \label{subsec:cur-mel}
 
-\noindent La idea de esta curva es estudiar el renidmiento del modelo 
+\noindent La idea de esta curva es estudiar el rendimiento del modelo cuando una clase tiene muy pocos ejemplos, que es la
+situación del móvil, donde solo hay 31 melanomas de entrenamiento. Se entrena el clasificador lineal con todas las imágenes de
+train del resto de clases, pero con solo $k$ melanomas elegidos al azar, $k \in \{1, 2, 5, 10, 20\}$, y se mide el F1 de mel en
+el test del dermatoscopio. Cada $k$ se repite con 5 semillas, porque el resultado depende de qué melanomas toquen, y se hace con
+los tres extractores. Como referencia se marcan el resultado con los 779 melanomas y, para CLIP, el zero-shot ($k = 0$). Se usa la
+CE ponderada: con la cross-entropy normal y un solo melanoma entre unas 6\,000 imágenes, el modelo nunca predice mel y la curva no
+mediría nada.
+
+\medskip
+
+\noindent \textbf{Hipótesis:} el F1 de mel debería subir rápido con los primeros ejemplos y estabilizarse. El extractor cuya
+curva sube antes es el que mejor representa los melanomas con pocos datos.
+
+\medskip
+
+\noindent \textbf{Resultado:}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{images/u3_curva_melanomas.png}
+    \caption{F1 de mel en el test del dermatoscopio según el número de melanomas de entrenamiento (media y desviación de 5
+    semillas). En punteado, el resultado con los 779 melanomas; la estrella, CLIP zero-shot.}
+    \label{fig:curva}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lccc@{}}
+        \toprule
+        \textbf{$k$ (melanomas)} & \textbf{CLIP ViT-B/32} & \textbf{DINOv2 ViT-S/14} & \textbf{ResNet-50} \\
+        \midrule
+        1   & $0.012 \pm 0.010$ & $0.010 \pm 0.007$ & $0.012 \pm 0.008$ \\
+        2   & $0.037 \pm 0.013$ & $0.030 \pm 0.022$ & $0.017 \pm 0.015$ \\
+        5   & $0.116 \pm 0.035$ & $0.112 \pm 0.050$ & $0.049 \pm 0.031$ \\
+        10  & $0.185 \pm 0.034$ & $0.185 \pm 0.042$ & $0.071 \pm 0.016$ \\
+        20  & $0.303 \pm 0.014$ & $\mathbf{0.324 \pm 0.023}$ & $0.121 \pm 0.010$ \\
+        \midrule
+        779 (todos) & 0.478 & 0.489 & 0.478 \\
+        \bottomrule
+    \end{tabular}
+    \caption{F1 de mel en el test del dermatoscopio (media $\pm$ desviación típica de 5 semillas).}
+    \label{tab:u3-curva}
+\end{table}
+
+\noindent \textbf{Interpretación:} la hipótesis no se cumple: el F1 de mel sube despacio y no se estabiliza. Con 20 melanomas
+llega a 0.30 con CLIP y 0.32 con DINOv2, lejos de los 0.48--0.49 que se obtienen con los 779. CLIP y DINOv2 van a la par en toda
+la curva, y ResNet se queda muy por debajo con pocos ejemplos (0.12 con 20), aunque con todos los melanomas los alcanza: sus
+features necesitan muchos más ejemplos para separar los melanomas. El zero-shot de CLIP (F1 de mel 0.215, sin ningún ejemplo)
+equivale a tener entre 10 y 20 melanomas etiquetados. Con los 31 melanomas de entrenamiento del móvil, por tanto, cabe esperar
+como mucho un F1 de mel modesto.
+
+\subsection{Comparar preentrenamientos: DermLIP, un CLIP de dermatología}
+\label{subsec:dermlip}
+
+\noindent Las secciones anteriores apuntan a que el límite está en la representación: ningún extractor genérico separa bien las
+clases. Para comprobarlo, cambiamos solo el preentrenamiento y mantenemos todo lo demás. DermLIP (Yan et al., ICCV 2025) parte del
+CLIP ViT-B/16 de OpenAI y continúa su entrenamiento contrastivo imagen-texto con 403\,563 pares de Derm1M, un conjunto de
+dermatología construido a partir de vídeos educativos, artículos de PubMed, foros médicos, material docente y dos conjuntos
+públicos (SCIN y MSKCC), con imágenes clínicas y de dermatoscopio. No se reentrena nada: se usa como extractor congelado, igual
+que CLIP, de tres formas:
+
+\begin{enumerate}
+    \item \textbf{Zero-shot}, con las mismas frases que en la sección~\ref{subsec:zero-shot}.
+    \item \textbf{Linear probe}, con la misma cabeza, el mismo escalado y la misma semilla que el baseline, con la cross-entropy
+    normal y con la ponderada.
+    \item \textbf{Silueta}, como en la sección~\ref{subsec:representaciones}.
+\end{enumerate}
+
+\noindent \textbf{Hipótesis:} si CLIP falla porque no sabe de dermatología, DermLIP debería mejorar mucho su zero-shot en los dos
+dominios, separar mejor mel de nv (silueta más alta) y bajar mel$\to$nv. Si en su entrenamiento hay fotos clínicas además de
+imágenes de dermatoscopio, debería separar menos los dos dominios y caer menos en el móvil. Si su linear probe no mejora al de
+CLIP, el límite no está en el preentrenamiento sino en nuestros datos (pocas imágenes y a 128 px).
+
+\medskip
+
+\noindent \textbf{Resultado:}
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lrrrrrrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{\textbf{Macro-F1}} & \multicolumn{2}{c}{\textbf{Bal. acc.}} & \multicolumn{2}{c}{\textbf{Accuracy}} & \textbf{mel$\to$nv} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-8}
+        \textbf{Técnica} & Derm. & Móvil & Derm. & Móvil & Derm. & Móvil & Derm. \\
+        \midrule
+        Baseline (CLIP)        & 0.625 & 0.162 & 0.655 & 0.266 & 0.775 & 0.166 & 0.238 \\
+        CLIP zero-shot         & 0.114 & 0.178 & 0.200 & 0.380 & 0.178 & 0.349 & 0.202 \\
+        DermLIP zero-shot      & 0.228 & \textbf{0.412} & 0.414 & \textbf{0.418} & 0.159 & \textbf{0.573} & 0.000 \\
+        DermLIP linear probe   & \textbf{0.707} & 0.277 & 0.725 & 0.275 & \textbf{0.827} & 0.307 & 0.224 \\
+        DermLIP + CE ponderada & 0.645 & 0.306 & \textbf{0.789} & 0.350 & 0.749 & 0.355 & 0.063 \\
+        \bottomrule
+    \end{tabular}
+    \caption{DermLIP frente al baseline y al zero-shot de CLIP, en test. Derm.: dermatoscopio; mel$\to$nv: proporción de melanomas predichos como nevus.}
+    \label{tab:u3-dermlip}
+\end{table}
+
+\noindent En validación, el linear probe de DermLIP también es el mejor: macro-F1 0.691 frente a 0.620 del baseline. La silueta
+de sus features es 0.061 por clase, 0.104 entre mel y nv y 0.620 por dominio (Tabla~\ref{tab:u3-silueta} para comparar).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{images/u3_dermlip.png}
+    \caption{F1 por clase del baseline, los dos zero-shot y los dos linear probe de DermLIP, en origen y destino.}
+    \label{fig:dermlip}
+\end{figure}
+
+\noindent \textbf{Interpretación:} es la mejor técnica de la unidad, y solo cambia el preentrenamiento.
+
+\begin{enumerate}
+    \item \textbf{Linear probe:} la macro-F1 del dermatoscopio sube de 0.625 a 0.707, mejoran todas las clases (mel, de 0.53 a
+    0.60) y en el móvil pasa de 0.162 a 0.277. Se cumple que separa mejor las clases (silueta 0.061, la más alta; mel frente a
+    nv 0.104, como DINOv2), pero mel$\to$nv sigue en el 22\,\%: ese sesgo viene de la frecuencia de nv, no de la representación.
+    \item \textbf{Con la CE ponderada:} mel$\to$nv baja al 6\,\% y la macro-F1 se queda por encima del baseline (0.645), con la
+    mejor balanced accuracy de todas (0.789). Es la primera configuración que mejora en todo a la vez.
+    \item \textbf{Dominio:} esta parte de la hipótesis no se cumple. DermLIP separa el dermatoscopio del móvil mucho más que CLIP
+    (silueta 0.62 frente a 0.37), y la caída al pasar al móvil es parecida (unos 0.43 puntos de macro-F1, frente a 0.46).
+    \item \textbf{Zero-shot:} en el móvil supera con mucho al de CLIP (macro-F1 0.412 frente a 0.178; 0.449 eligiendo solo entre
+    sus cinco clases): acierta akiec (F1 0.67), que ninguna otra técnica acierta, y bcc (0.71), y entre las dos son el 77\,\% de
+    ese test. En el dermatoscopio, en cambio, predice «melanoma» en el 73\,\% de las imágenes, incluido el 83\,\% de los nv. En el
+    artículo de DermLIP, su zero-shot da 0.68 de accuracy en HAM10000 frente a nuestro 0.16: probablemente influyen las frases y
+    los nombres de clase, y la resolución de 128 px de DermaMNIST, que pierde las estructuras finas del dermatoscopio.
+    \item \textbf{Cautelas:} es una sola semilla, y el artículo de Derm1M no dice si se excluyeron HAM10000 y PAD-UFES-20 del
+    preentrenamiento. No aparecen entre sus fuentes, pero si alguna de esas imágenes estuviera en Derm1M, los resultados saldrían
+    optimistas.
+\end{enumerate}
+
+\subsection{Comparación de todas las técnicas}
+\label{subsec:comparacion}
+
+\noindent La tabla siguiente reúne todas las técnicas frente al baseline, en test, con las mismas particiones y métricas:
+
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lrrrrrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{\textbf{Macro-F1}} & \textbf{Bal. acc.} & \textbf{F1 mel} & \textbf{mel$\to$nv} & \textbf{$\Delta$ macro-F1} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-4} \cmidrule(lr){5-5} \cmidrule(lr){6-6} \cmidrule(l){7-7}
+        \textbf{Técnica} & Derm. & Móvil & Derm. & Derm. & Derm. & Derm. \\
+        \midrule
+        Baseline (CLIP)        & 0.625 & 0.162 & 0.655 & 0.527 & 0.238 & 0.000 \\
+        CE ponderada           & 0.530 & 0.228 & 0.711 & 0.460 & 0.067 & $-0.095$ \\
+        Focal loss             & 0.535 & 0.211 & 0.702 & 0.471 & 0.076 & $-0.090$ \\
+        Ajuste de logits       & 0.625 & 0.162 & 0.655 & 0.527 & 0.238 & 0.000 \\
+        Batches balanceados    & 0.498 & 0.172 & 0.674 & 0.471 & 0.049 & $-0.127$ \\
+        Mezcla de imágenes     & 0.642 & 0.140 & 0.660 & 0.536 & 0.260 & $+0.017$ \\
+        Control (sin mezclar)  & 0.621 & 0.172 & 0.689 & 0.513 & 0.202 & $-0.004$ \\
+        CLIP zero-shot         & 0.114 & 0.178 & 0.200 & 0.215 & 0.202 & $-0.511$ \\
+        DermLIP zero-shot      & 0.228 & \textbf{0.412} & 0.414 & 0.223 & 0.000 & $-0.397$ \\
+        DermLIP linear probe   & \textbf{0.707} & 0.277 & 0.725 & \textbf{0.602} & 0.224 & $\mathbf{+0.082}$ \\
+        DermLIP + CE ponderada & 0.645 & 0.306 & \textbf{0.789} & 0.542 & 0.063 & $+0.020$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Todas las técnicas de la unidad 3, en test. $\Delta$ macro-F1: diferencia con el baseline en el dermatoscopio. El
+    0.000 de mel$\to$nv del zero-shot de DermLIP no es un mérito: en el dermatoscopio casi nunca predice nv.}
+    \label{tab:u3-comparacion}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{images/u3_comparacion.png}
+    \caption{Izquierda: macro-F1 de cada técnica en los dos dominios. Derecha: F1 por clase en el test del dermatoscopio.}
+    \label{fig:comparacion}
+\end{figure}
+
+\subsection{Conclusión de la unidad 3}
+\label{subsec:conclusion-u3}
+
+\begin{enumerate}
+    \item \textbf{Desbalanceo con CLIP.} La CE ponderada, la Focal-loss y los batches balanceados hacen lo mismo: cambian precisión
+    de nv por recall de las clases pequeñas. mel$\to$nv baja del 24\,\% al 5--8\,\% y sube la balanced accuracy, pero la macro-F1
+    del dermatoscopio cae entre 0.09 y 0.13. La CE ponderada es la mejor de las tres y la más simple (la Focal-loss empata con ella
+    en validación). El ajuste de logits, elegido por macro-F1, se queda en $\tau = 0$ por el mismo motivo.
+    \item \textbf{Mezcla de imágenes.} Es la única técnica sobre CLIP que sube la macro-F1 (+0.017, con una sola semilla), y el
+    control muestra que es por mezclar. Pero no resuelve mel$\to$nv (26\,\%) y empeora el móvil.
+    \item \textbf{El cuello de botella es la representación.} El t-SNE muestra que ningún extractor genérico agrupa las clases
+    (silueta $\approx 0$) ni separa mel de nv. DermLIP lo confirma: cambiando solo el preentrenamiento, la macro-F1 sube 0.08 y
+    mejoran todas las clases, más que con cualquier cambio en la pérdida o en los datos. Con la CE ponderada encima desaparece el
+    compromiso: macro-F1 0.645, balanced accuracy 0.789 y mel$\to$nv del 6\,\%.
+    \item \textbf{Pocos datos.} El F1 de mel crece despacio: con 20 melanomas se queda en 0.30--0.32, frente a 0.48 con los 779,
+    y ResNet aprende mucho peor con pocos ejemplos. El zero-shot de CLIP equivale a tener entre 10 y 20 melanomas etiquetados. Con
+    los 31 melanomas de entrenamiento del móvil no se puede esperar mucho.
+    \item \textbf{Móvil.} Todo lo que quita sesgo hacia nv ayuda, porque allí nv es el 11\,\% y no el 67\,\%: buena parte de la
+    caída es cambio de proporciones. Los zero-shot, que no aprenden las proporciones del origen, son los que mejor funcionan allí
+    (DermLIP, 0.412). Pero todos los extractores separan los dos dominios, DermLIP el que más, y la caída de unos 0.43 puntos sigue
+    ahí.
+    \item \textbf{Para la unidad 4} proponemos DermLIP como extractor (mejor macro-F1 en la validación del origen: 0.691 frente a
+    0.620) con la CE ponderada, que cuesta 0.06 de macro-F1 (0.707 $\to$ 0.645) pero baja mel$\to$nv del 22\,\% al 6\,\%. Lo que
+    queda por resolver es el cambio de dominio: la separación entre dermatoscopio y móvil, y el cambio de proporciones de las
+    clases.
+    \item \textbf{Cautelas.} Casi todo se ha medido con una sola semilla. La variación entre semillas es de $\pm 0.01$, y el orden
+    entre CLIP y DINOv2 en el baseline cambia entre ejecuciones. Falta comprobar si Derm1M contiene imágenes de HAM10000 o de
+    PAD-UFES-20.
+\end{enumerate}
 
 \end{document}
